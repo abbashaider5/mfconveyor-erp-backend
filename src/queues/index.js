@@ -17,8 +17,39 @@ export const followUpQueue = new Queue(QUEUE_NAMES.FOLLOW_UP, { connection: getC
 export const reportQueue = new Queue(QUEUE_NAMES.REPORT, { connection: getConnection() });
 export const syncQueue = new Queue(QUEUE_NAMES.SYNC, { connection: getConnection() });
 
-export const addEmailJob = (data, options = {}) =>
-  emailQueue.add('send-email', data, { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, ...options });
+const sendEmailJobNow = async (data) => {
+  const {
+    sendOtpEmail,
+    sendAccountLockedEmail,
+    sendFollowUpReminderEmail,
+    sendInquiryAssignedEmail,
+    sendAccountCreatedEmail,
+    sendEmail,
+  } = await import('../services/emailService.js');
+
+  const { type, ...payload } = data;
+  switch (type) {
+    case 'otp':
+      return sendOtpEmail(payload.email, payload.otp, payload.name);
+    case 'account_locked':
+      return sendAccountLockedEmail(payload.email, payload.name);
+    case 'follow_up_reminder':
+      return sendFollowUpReminderEmail(payload.email, payload.name, payload.followUps);
+    case 'inquiry_assigned':
+      return sendInquiryAssignedEmail(payload.email, payload.name, payload.inquiry);
+    case 'account_created':
+      return sendAccountCreatedEmail(payload);
+    default:
+      return sendEmail(payload);
+  }
+};
+
+export const addEmailJob = async (data, options = {}) => {
+  if (process.env.VERCEL) {
+    return sendEmailJobNow(data);
+  }
+  return emailQueue.add('send-email', data, { attempts: 3, backoff: { type: 'exponential', delay: 2000 }, ...options });
+};
 
 export const addImportJob = (data) =>
   importQueue.add('process-import', data, { attempts: 2, backoff: { type: 'fixed', delay: 5000 } });

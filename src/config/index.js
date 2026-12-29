@@ -73,6 +73,9 @@ export const assertSecureConfig = () => {
     if (!config.websiteInquirySecret) {
       throw new Error('WEBSITE_INQUIRY_SECRET is required in production');
     }
+    if (!process.env.REDIS_URL) {
+      throw new Error('REDIS_URL is required in production');
+    }
     if (!config.frontendUrl.startsWith('https://')) {
       throw new Error('FRONTEND_URL must use HTTPS in production');
     }

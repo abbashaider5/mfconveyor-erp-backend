@@ -16,6 +16,7 @@ const designFileSchema = new mongoose.Schema(
   {
     originalName: { type: String, required: true },
     storedName: { type: String, required: true },
+    gridFsId: String,
     mimeType: String,
     size: Number,
     notes: String,

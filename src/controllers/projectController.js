@@ -1,5 +1,11 @@
 import path from 'path';
 import fs from 'fs/promises';
+import { getUploadRoot } from '../utils/uploadPaths.js';
+import {
+  storeDesignFile,
+  openDesignFileDownload,
+  deleteDesignFileBlob,
+} from '../services/fileStorage.js';
 import { AppError, asyncHandler, successResponse, paginatedResponse } from '../utils/apiResponse.js';
 import { buildPagination, parseSort } from '../utils/helpers.js';
 import { clampLimit, clampPage, escapeRegex, isSafeObjectId, sanitizeFilename, sanitizeSearch } from '../utils/security.js';
@@ -13,7 +19,7 @@ import {
 } from '../utils/projectAccess.js';
 import { canAccessInquiry, getAccessibleInquiryIds } from '../utils/inquiryAccess.js';
 
-const PROJECT_UPLOAD_ROOT = path.resolve('uploads', 'projects');
+const getProjectUploadRoot = () => path.resolve(getUploadRoot(), 'projects');
 
 const populateProject = (query) =>
   query
@@ -215,15 +221,23 @@ export const uploadDesignFiles = asyncHandler(async (req, res) => {
 
   const notes = typeof req.body?.notes === 'string' ? req.body.notes.trim().slice(0, 500) : undefined;
   for (const file of files) {
+    const gridFsId = await storeDesignFile({
+      filePath: file.path,
+      filename: file.filename,
+      contentType: file.mimetype,
+      metadata: { projectId: project.projectId },
+    });
     project.designFiles.push({
       originalName: sanitizeFilename(file.originalname),
       storedName: file.filename,
+      gridFsId,
       mimeType: file.mimetype,
       size: file.size,
       notes,
       uploadedBy: req.user._id,
       uploadedAt: new Date(),
     });
+    await fs.unlink(file.path).catch(() => {});
   }
 
   await project.save();
@@ -250,7 +264,26 @@ export const downloadDesignFile = asyncHandler(async (req, res) => {
   const file = project.designFiles.id(req.params.fileId);
   if (!file) throw new AppError('File not found', 404, 'FILE_NOT_FOUND');
 
-  const projectDir = path.resolve(PROJECT_UPLOAD_ROOT, project.projectId);
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cache-Control', 'private, no-store');
+
+  if (file.gridFsId) {
+    const downloadStream = openDesignFileDownload(file.gridFsId);
+    if (!downloadStream) throw new AppError('File not found', 404, 'FILE_NOT_FOUND');
+    res.setHeader('Content-Disposition', `attachment; filename="${sanitizeFilename(file.originalName)}"`);
+    if (file.mimeType) res.setHeader('Content-Type', file.mimeType);
+    downloadStream.on('error', () => {
+      if (!res.headersSent) {
+        res.status(404).json({ success: false, message: 'File not found', code: 'FILE_NOT_FOUND' });
+      } else {
+        res.end();
+      }
+    });
+    downloadStream.pipe(res);
+    return;
+  }
+
+  const projectDir = path.resolve(getProjectUploadRoot(), project.projectId);
   const filePath = path.resolve(projectDir, file.storedName);
   if (!filePath.startsWith(projectDir + path.sep)) {
     throw new AppError('Invalid file path', 400, 'INVALID_FILE');
@@ -261,8 +294,6 @@ export const downloadDesignFile = asyncHandler(async (req, res) => {
     throw new AppError('File not found on disk', 404, 'FILE_NOT_FOUND');
   }
 
-  res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', 'private, no-store');
   res.download(filePath, sanitizeFilename(file.originalName));
 });
 
@@ -278,18 +309,23 @@ export const deleteDesignFile = asyncHandler(async (req, res) => {
     throw new AppError('You cannot delete this file', 403, 'FORBIDDEN');
   }
 
-  const projectDir = path.resolve(PROJECT_UPLOAD_ROOT, project.projectId);
+  const gridFsId = file.gridFsId;
+  const projectDir = path.resolve(getProjectUploadRoot(), project.projectId);
   const filePath = path.resolve(projectDir, file.storedName);
-  if (!filePath.startsWith(projectDir + path.sep)) {
+  if (!file.gridFsId && !filePath.startsWith(projectDir + path.sep)) {
     throw new AppError('Invalid file path', 400, 'INVALID_FILE');
   }
   file.deleteOne();
   await project.save();
 
-  try {
-    await fs.unlink(filePath);
-  } catch {
-    /* ignore missing file */
+  if (gridFsId) {
+    await deleteDesignFileBlob(gridFsId);
+  } else {
+    try {
+      await fs.unlink(filePath);
+    } catch {
+      /* ignore missing file */
+    }
   }
 
   await logActivity({

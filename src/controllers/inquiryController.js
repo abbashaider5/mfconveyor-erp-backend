@@ -38,6 +38,7 @@ import {
 } from '../services/redisService.js';
 import { assertInquiryAccess } from '../utils/inquiryAccess.js';
 import { addEmailJob, addImportJob } from '../queues/index.js';
+import { processInquiryImport } from '../services/importService.js';
 import { queueInquiryWriteback } from '../services/googleSheetsService.js';
 import ExcelJS from 'exceljs';
 import path from 'path';
@@ -516,12 +517,20 @@ export const importInquiries = asyncHandler(async (req, res) => {
     status: 'pending',
   });
 
-  await addImportJob({
+  const importPayload = {
     importHistoryId: importHistory._id,
     filePath: req.file.path,
     userId: req.user._id,
     departmentId,
-  });
+  };
+
+  if (process.env.VERCEL) {
+    await processInquiryImport(importPayload);
+    const completed = await ImportHistory.findById(importHistory._id);
+    return successResponse(res, completed, 'Import processed');
+  }
+
+  await addImportJob(importPayload);
 
   successResponse(res, importHistory, 'Import queued for processing', 202);
 });

@@ -10,11 +10,21 @@ import { requestContext } from './middleware/validate.js';
 import { apiRateLimiter } from './middleware/rateLimiter.js';
 import { notFound, errorHandler } from './middleware/errorHandler.js';
 import { rejectMongoOperators, assertSafeOrigin } from './utils/security.js';
+import { initRuntime } from './config/runtime.js';
 
 const app = express();
 
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
+
+app.use(async (_req, _res, next) => {
+  try {
+    await initRuntime();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.use(helmet({
   contentSecurityPolicy: config.env === 'production' ? undefined : false,

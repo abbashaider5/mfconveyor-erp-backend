@@ -38,9 +38,17 @@ import { ROLES } from '../constants/index.js';
 import { websiteInquiryRateLimiter } from '../middleware/rateLimiter.js';
 import { websiteInquiryGuard } from '../middleware/websiteInquiryGuard.js';
 import { communicationSchema } from '../validators/schemas.js';
+import { ensureUploadDirs, getUploadRoot } from '../utils/uploadPaths.js';
 
 const storage = multer.diskStorage({
-  destination: 'uploads/',
+  destination: (_req, _file, cb) => {
+    try {
+      ensureUploadDirs();
+      cb(null, getUploadRoot());
+    } catch (error) {
+      cb(error);
+    }
+  },
   filename: (_req, file, cb) => {
     cb(null, `${uuidv4()}${path.extname(file.originalname)}`);
   },

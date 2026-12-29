@@ -20,6 +20,11 @@ const isRedisReachable = (host, port) =>
   });
 
 export const ensureRedis = async () => {
+  if (process.env.REDIS_URL) {
+    logger.info('Using REDIS_URL from environment');
+    return;
+  }
+
   const reachable = await isRedisReachable('127.0.0.1', 6379);
   if (reachable) {
     logger.info('Redis already running on 127.0.0.1:6379');

@@ -21,6 +21,7 @@ import {
   assignDesignerSchema,
 } from '../validators/schemas.js';
 import { Project } from '../models/index.js';
+import { ensureUploadDirs, getUploadRoot } from '../utils/uploadPaths.js';
 
 const ALLOWED_EXTENSIONS = new Set([
   '.pdf', '.dwg', '.dxf', '.step', '.stp', '.iges', '.igs', '.stl',
@@ -35,7 +36,8 @@ const storage = multer.diskStorage({
     try {
       const project = await Project.findById(req.params.id).select('projectId');
       if (!project) return cb(new Error('Project not found'));
-      const dir = path.join('uploads', 'projects', project.projectId);
+      ensureUploadDirs();
+      const dir = path.join(getUploadRoot(), 'projects', project.projectId);
       fs.mkdirSync(dir, { recursive: true });
       cb(null, dir);
     } catch (error) {

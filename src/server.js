@@ -1,33 +1,12 @@
-import config, { assertSecureConfig } from './config/index.js';
-import { connectDatabase } from './config/database.js';
-import { ensureRedis } from './config/ensureRedis.js';
+import config from './config/index.js';
+import { initRuntime } from './config/runtime.js';
 import logger from './utils/logger.js';
-import fs from 'fs/promises';
 
 const startServer = async () => {
   try {
-    assertSecureConfig();
-    await ensureRedis();
-    await connectDatabase();
-
-    try {
-      const { backfillClosedWonProjects } = await import('./services/projectService.js');
-      await backfillClosedWonProjects();
-    } catch (error) {
-      logger.warn('Project backfill skipped:', error.message);
-    }
-
-    const { getRedisClient } = await import('./config/redis.js');
-    getRedisClient();
+    await initRuntime();
 
     const { default: app } = await import('./app.js');
-
-    try {
-      await fs.mkdir('uploads', { recursive: true });
-      await fs.mkdir('uploads/projects', { recursive: true });
-    } catch {
-      /* ignore */
-    }
 
     if (config.env !== 'test') {
       try {

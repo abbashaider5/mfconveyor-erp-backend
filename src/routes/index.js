@@ -12,8 +12,17 @@ import projectRoutes from './projectRoutes.js';
 
 const router = Router();
 
-router.get('/health', (_req, res) => {
-  res.json({ success: true });
+router.get('/health', async (_req, res) => {
+  try {
+    const mongoose = (await import('mongoose')).default;
+    const { getRedisClient } = await import('../config/redis.js');
+    const mongo = mongoose.connection.readyState === 1;
+    const redis = (await getRedisClient().ping()) === 'PONG';
+    const success = mongo && redis;
+    res.status(success ? 200 : 503).json({ success });
+  } catch {
+    res.status(503).json({ success: false });
+  }
 });
 
 router.use('/auth', authRoutes);
