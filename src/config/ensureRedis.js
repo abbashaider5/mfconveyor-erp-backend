@@ -64,15 +64,7 @@ export const ensureRedis = async () => {
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
 
-    logger.warn('Redis not found — starting in-memory Redis for local development');
-    const { RedisMemoryServer } = await import('redis-memory-server');
-    const redisServer = new RedisMemoryServer();
-    const host = await redisServer.getHost();
-    const port = await redisServer.getPort();
-    process.env.REDIS_URL = `redis://${host}:${port}`;
-    fs.writeFileSync(DEV_URL_FILE, process.env.REDIS_URL);
-    logger.info(`In-memory Redis started at ${host}:${port}`);
-    return;
+    throw new Error('Redis is not running. Start Redis on port 6379 or set REDIS_URL.');
   }
 
   throw new Error('Redis is not running. Start Redis on port 6379 or set REDIS_URL.');
